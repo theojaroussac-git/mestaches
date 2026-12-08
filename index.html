@@ -212,12 +212,29 @@ textarea{resize:vertical;min-height:70px}
     </div>
   </form>
 </div>
+<style>
+.ce{display:grid;grid-template-columns:48px minmax(0,1fr) 44px;gap:8px;align-items:center;margin-top:10px}
+.ce input[type=color]{width:48px;height:46px;padding:4px;border-radius:12px;cursor:pointer}
+.ce input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.ce input[type=color]::-webkit-color-swatch{border:0;border-radius:8px}
+.ce .x{width:44px;height:44px;border-radius:12px;background:var(--card);color:var(--acc);font-size:20px}
+.cnt{font-size:12px;color:var(--mute);grid-column:2}
+</style>
+<div class="ov" id="ov4">
+  <div class="sheet">
+    <h3>Mes couleurs</h3>
+    <p class="note" style="margin-top:0">Touche la pastille pour changer la couleur, et le nom pour le renommer. Les tâches suivent automatiquement.</p>
+    <div id="clist"></div>
+    <div class="acts">
+      <button type="button" class="btn" id="cadd">+ Ajouter une couleur</button>
+      <button type="button" class="btn pri" id="cclose">Terminé</button>
+    </div>
+  </div>
+</div>
 <div class="ov" id="ov2">
   <div class="sheet">
     <h3>Tes données</h3>
     <p class="note" style="margin-top:0">Tout est enregistré uniquement dans ce téléphone, rien n'est envoyé ailleurs. Fais une sauvegarde de temps en temps : si tu supprimes l'appli de l'écran d'accueil, iOS efface ses données.</p>
-    <label>Noms des couleurs</label>
-    <div id="cnames"></div>
     <div class="acts">
       <button type="button" class="btn pri" id="bexp">Exporter une sauvegarde</button>
       <label class="btn" style="display:grid;place-items:center;margin:0;color:var(--ink);font-size:16px">Importer<input type="file" id="bimp" accept=".json,application/json" hidden></label>
@@ -248,18 +265,24 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let tasks=lsGet(LS,[]);let view='today';
 let cm=new Date();cm.setDate(1);let sel=today();let editing=null;
 let notified=lsGet(LSN,{});
-const COL=['#e5482d','#2f7de1','#1f9d63','#f0a020','#8b5cf6','#e0559a'];
-const LSK='taches.cats',LSF='taches.filt';
-let cats=lsGet(LSK,['Perso','Travail','Santé','Maison','Études','Loisirs']);let filt=lsGet(LSF,'');
-const okc=c=>c!==undefined&&c!==null&&c!==''&&COL[+c]!==undefined;
+const DEFC=['#e5482d','#2f7de1','#1f9d63','#f0a020','#8b5cf6','#e0559a'],DEFN=['Perso','Travail','Santé','Maison','Études','Loisirs'];
+const LSK='taches.cats2',LSF='taches.filt';
+const okHex=v=>/^#[0-9a-f]{6}$/i.test(v||'');
+let CATS=lsGet(LSK,null);
+if(!Array.isArray(CATS)){const old=lsGet('taches.cats',DEFN);CATS=DEFC.map((col,i)=>({id:String(i),n:String(old[i]||DEFN[i]),col}))}
+const catOf=c=>c==null||c===''?null:CATS.find(k=>k.id===String(c))||null;
+const okc=c=>!!catOf(c);
+const colOf=c=>{const k=catOf(c);return k&&okHex(k.col)?k.col:'#888888'};
+let filt=lsGet(LSF,'');if(filt!==''&&!okc(filt))filt='';
 const F=x=>filt===''||(okc(x.c)&&String(x.c)===filt);
-const dot=x=>okc(x.c)?`<span class="cdot" style="background:${COL[+x.c]}"></span>`:'';
+const dot=x=>okc(x.c)?`<span class="cdot" style="background:${colOf(x.c)}"></span>`:'';
+const saveC=()=>{lsSet(LSK,CATS);render()};
 function renderF(){
-  $('#fbar').innerHTML=`<button class="cat${filt===''?' on':''}" data-f="">Toutes</button>`+COL.map((c,i)=>`<button class="cat${filt===String(i)?' on':''}" data-f="${i}"><i style="background:${c}"></i>${esc(cats[i])}</button>`).join('');
+  $('#fbar').innerHTML=`<button class="cat" id="cedit" aria-label="Modifier mes couleurs">✎ Couleurs</button><button class="cat${filt===''?' on':''}" data-f="">Toutes</button>`+CATS.map(k=>`<button class="cat${filt===k.id?' on':''}" data-f="${esc(k.id)}"><i style="background:${colOf(k.id)}"></i>${esc(k.n)}</button>`).join('');
 }
 function pick(el,v){
   el.dataset.v=v??'';
-  el.innerHTML=`<button type="button" class="cat${el.dataset.v===''?' on':''}" data-pk="">Aucune</button>`+COL.map((c,i)=>`<button type="button" class="cat${el.dataset.v===String(i)?' on':''}" data-pk="${i}"><i style="background:${c}"></i>${esc(cats[i])}</button>`).join('');
+  el.innerHTML=`<button type="button" class="cat${el.dataset.v===''?' on':''}" data-pk="">Aucune</button>`+CATS.map(k=>`<button type="button" class="cat${el.dataset.v===k.id?' on':''}" data-pk="${esc(k.id)}"><i style="background:${colOf(k.id)}"></i>${esc(k.n)}</button>`).join('');
 }
 ['#f-c','#r-c'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('[data-pk]');if(b)pick($(id),b.dataset.pk)}));
 const LSR='taches.routine',LSC='taches.checks';
@@ -301,7 +324,7 @@ function renderCal(){
   for(let i=0;i<42;i++){
     const d=new Date(start);d.setDate(start.getDate()+i);const s=ymd(d);const L=by[s]||[];
     if(i===35&&d.getMonth()!==m)break;
-    h+=`<button class="day${d.getMonth()!==m?' out':''}${s===today()?' td':''}${s===sel?' sel':''}" data-d="${s}">${d.getDate()}<span class="dots">${L.slice(0,3).map(t=>`<i class="${t.done?'dn':''}"${!t.done&&okc(t.c)?` style="background:${COL[+t.c]}"`:''}></i>`).join('')}</span></button>`;
+    h+=`<button class="day${d.getMonth()!==m?' out':''}${s===today()?' td':''}${s===sel?' sel':''}" data-d="${s}">${d.getDate()}<span class="dots">${L.slice(0,3).map(t=>`<i class="${t.done?'dn':''}"${!t.done&&okc(t.c)?` style="background:${colOf(t.c)}"`:''}></i>`).join('')}</span></button>`;
   }
   $('#cal').innerHTML=h;
   $('#seltl').textContent=cap(fmtLong(sel));
@@ -367,6 +390,7 @@ $('#qk').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 /* clics listes */
 document.addEventListener('click',e=>{
   const c=e.target.closest('[data-c]');if(c){const t=tasks.find(x=>x.id===c.dataset.c);if(t){save({...t,done:!t.done});if(!t.done&&navigator.vibrate)try{navigator.vibrate(15)}catch(_){}}return}
+  if(e.target.closest('#cedit')){openCE();return}
   const fb=e.target.closest('[data-f]');if(fb){filt=fb.dataset.f;lsSet(LSF,filt);render();return}
   const rc=e.target.closest('[data-rc]');if(rc){const td=today();const c={...(checks[td]||{})};const id=rc.dataset.rc;if(c[id])delete c[id];else{c[id]=1;try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}}checks[td]=c;
     const keep=addD(td,-60);for(const d in checks)if(d<keep)delete checks[d];saveR();return}
@@ -447,20 +471,39 @@ function ics(list){
   const name=list.length===1?(list[0].title.replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,40)||'tache')+'.ics':'mes-taches.ics';
   save2(name,body,'text/calendar');
 }
+/* éditeur de couleurs */
+function renderCE(){
+  const n=id=>tasks.filter(t=>String(t.c)===id).length+routine.filter(x=>String(x.c)===id).length;
+  $('#clist').innerHTML=CATS.map(k=>`<div class="ce" data-cid="${esc(k.id)}"><input type="color" value="${okHex(k.col)?k.col:'#888888'}" aria-label="Couleur"><input class="cnm" maxlength="20" value="${esc(k.n)}" aria-label="Nom"><button type="button" class="x" aria-label="Supprimer">×</button><span class="cnt">${n(k.id)} élément${n(k.id)>1?'s':''}</span></div>`).join('')||'<div class="empty">Aucune couleur</div>';
+}
+function openCE(){renderCE();$('#ov4').classList.add('on')}
+$('#clist').addEventListener('input',e=>{const row=e.target.closest('[data-cid]');if(!row)return;const k=CATS.find(c=>c.id===row.dataset.cid);if(!k)return;
+  if(e.target.type==='color'&&okHex(e.target.value))k.col=e.target.value;else if(e.target.classList.contains('cnm'))k.n=e.target.value.trim().slice(0,20)||'Sans nom';
+  saveC()});
+$('#clist').addEventListener('click',e=>{const b=e.target.closest('.x');if(!b)return;const id=b.closest('[data-cid]').dataset.cid;const i=CATS.findIndex(c=>c.id===id);const k=CATS[i];
+  CATS.splice(i,1);if(filt===id){filt='';lsSet(LSF,filt)}saveC();renderCE();toast('« '+k.n+' » supprimée','Annuler',()=>{CATS.splice(i,0,k);saveC();renderCE()})});
+$('#cadd').onclick=()=>{const used=new Set(CATS.map(c=>c.col.toLowerCase()));const col=['#14b8a6','#64748b','#a16207','#0ea5e9','#84cc16',...DEFC].find(c=>!used.has(c))||'#888888';
+  CATS.push({id:'k'+Date.now().toString(36),n:'Nouvelle',col});saveC();renderCE();const ins=$('#clist').querySelectorAll('.cnm');const last=ins[ins.length-1];if(last){last.focus();last.select()}};
+$('#cclose').onclick=()=>$('#ov4').classList.remove('on');
+$('#ov4').addEventListener('click',e=>{if(e.target.id==='ov4')$('#ov4').classList.remove('on')});
+const bcol=document.createElement('button');bcol.type='button';bcol.className='btn';bcol.style.flexBasis='100%';bcol.textContent='Modifier mes couleurs';
+bcol.onclick=()=>{$('#ov2').classList.remove('on');openCE()};$('#bexp').parentNode.insertBefore(bcol,$('#bexp'));
+
 /* sauvegarde */
-$('#gear').onclick=()=>{$('#bstat').textContent=`${tasks.length} tâche${tasks.length>1?'s':''} enregistrée${tasks.length>1?'s':''} sur ce téléphone.`;$('#cnames').innerHTML=COL.map((c,i)=>`<div class="cn"><i style="background:${c}"></i><input data-cn="${i}" maxlength="20" value="${esc(cats[i])}" aria-label="Nom de la couleur ${i+1}"></div>`).join('');$('#ov2').classList.add('on')};
-$('#cnames').addEventListener('input',e=>{const i=e.target.dataset.cn;if(i==null)return;cats[+i]=e.target.value.trim()||['Perso','Travail','Santé','Maison','Études','Loisirs'][+i];lsSet(LSK,cats);renderF()});
+$('#gear').onclick=()=>{$('#bstat').textContent=`${tasks.length} tâche${tasks.length>1?'s':''} enregistrée${tasks.length>1?'s':''} sur ce téléphone.`;$('#ov2').classList.add('on')};
 $('#bclose').onclick=()=>$('#ov2').classList.remove('on');
 $('#ov2').addEventListener('click',e=>{if(e.target.id==='ov2')$('#ov2').classList.remove('on')});
-$('#bexp').onclick=()=>save2('mes-taches-'+today()+'.json',JSON.stringify({app:'mes-taches',v:3,tasks,routine,checks,cats},null,1),'application/json');
+$('#bexp').onclick=()=>save2('mes-taches-'+today()+'.json',JSON.stringify({app:'mes-taches',v:4,tasks,routine,checks,cats:CATS},null,1),'application/json');
 $('#bweek').onclick=()=>{const td=today(),end=addD(td,7);ics(sortT(tasks.filter(t=>!t.done&&t.date>=td&&t.date<=end)))};
 $('#bimp').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());const L=Array.isArray(d)?d:d.tasks;if(!Array.isArray(L))throw 0;
-    const ok=L.filter(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)).map(t=>({id:t.id,title:t.title,date:t.date,time:/^\d{2}:\d{2}$/.test(t.time||'')?t.time:'',notes:String(t.notes||''),c:/^[0-5]$/.test(String(t.c??''))?String(t.c):'',done:!!t.done,created:t.created||Date.now()}));
-    if(d&&Array.isArray(d.routine)){const rm=new Map(routine.map(x=>[x.id,x]));d.routine.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').forEach(x=>rm.set(x.id,{id:x.id,title:x.title,time:/^\d{2}:\d{2}$/.test(x.time||'')?x.time:'',c:/^[0-5]$/.test(String(x.c??''))?String(x.c):''}));routine=[...rm.values()]}
+    const ok=L.filter(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)).map(t=>({id:t.id,title:t.title,date:t.date,time:/^\d{2}:\d{2}$/.test(t.time||'')?t.time:'',notes:String(t.notes||''),c:/^[\w-]{1,24}$/.test(String(t.c??''))?String(t.c):'',done:!!t.done,created:t.created||Date.now()}));
+    if(d&&Array.isArray(d.routine)){const rm=new Map(routine.map(x=>[x.id,x]));d.routine.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').forEach(x=>rm.set(x.id,{id:x.id,title:x.title,time:/^\d{2}:\d{2}$/.test(x.time||'')?x.time:'',c:/^[\w-]{1,24}$/.test(String(x.c??''))?String(x.c):''}));routine=[...rm.values()]}
     if(d&&d.checks&&typeof d.checks==='object')for(const k in d.checks)if(/^\d{4}-\d{2}-\d{2}$/.test(k))checks[k]={...d.checks[k],...(checks[k]||{})};
-    if(d&&Array.isArray(d.cats)&&d.cats.length===6)cats=d.cats.map((n,i)=>String(n||'').slice(0,20)||cats[i]);lsSet(LSK,cats);
+    if(d&&Array.isArray(d.cats)){const ic=d.cats.map((k,i)=>typeof k==='string'?{id:String(i),n:k.slice(0,20)||DEFN[i]||'Couleur',col:DEFC[i]||'#888888'}:(k&&/^[\w-]{1,24}$/.test(String(k.id))?{id:String(k.id),n:String(k.n||'Couleur').slice(0,20),col:okHex(k.col)?k.col:'#888888'}:null)).filter(Boolean);
+      if(ic.length){const cm=new Map(CATS.map(k=>[k.id,k]));ic.forEach(k=>cm.set(k.id,k));CATS=[...cm.values()]}}
+    lsSet(LSK,CATS);
     lsSet(LSR,routine);lsSet(LSC,checks);
     const m=new Map(tasks.map(t=>[t.id,t]));ok.forEach(t=>m.set(t.id,t));tasks=[...m.values()];lsSet(LS,tasks);render();
     $('#ov2').classList.remove('on');toast(ok.length+' tâche(s) importée(s)');
