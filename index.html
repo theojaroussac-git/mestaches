@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mes tâches</title>
+<meta name="description" content="Application mobile de tâches et d'agenda personnel. On ajoute des tâches avec date et heure, on les retrouve dans un calendrier mensuel et dans une liste du jour à cocher. Des rappels s'affichent quand l'heure passe et chaque tâche peut être exportée vers le calendrier du téléphone. Ressemble à une appli to-do list ou planner.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Mes tâches">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+/* VOICE: calme, précis, une appli qu'on ouvre 10 fois par jour
+   IDEA: un agenda de poche — la page du jour en haut, l'heure en marge
+   PICTURE: la liste du jour elle-même, heures en grand dans la marge
+   COLOUR: blanc / encre profonde, accent rouge tomate pour "maintenant" et en retard
+   TYPE: Manrope, 4 tailles ; LAYOUT: colonne unique, barre d'onglets en bas */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1115);--card:light-dark(#f4f5f7,#1a1d23);--line:light-dark(#e4e6ea,#2a2e36);--ink:light-dark(#14161a,#eef0f3);--mute:light-dark(#6b717c,#9aa1ad);--acc:light-dark(#e5482d,#ff6a4d);--accs:light-dark(#fde9e5,#3a1d18);--ok:light-dark(#1f8a5b,#4cc38a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{overscroll-behavior-y:none}body{margin:0;-webkit-user-select:none;user-select:none;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:calc(18px + env(safe-area-inset-top)) 20px 8px;max-width:680px;margin:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
+.sub{color:var(--mute);font-size:15px;margin-top:4px;text-transform:none}
+.bell{min-width:44px;height:44px;border-radius:22px;background:var(--card);display:grid;place-items:center}
+.bell svg{width:22px;height:22px}
+.bell.on{background:var(--accs);color:var(--acc)}
+main{max-width:680px;margin:auto;padding:0 20px}
+.view{display:none}.view.on{display:block}
+</style>
+<header>
+  <div><h1 id="ttl">Aujourd'hui</h1><div class="sub" id="subttl"></div></div>
+  <div style="display:flex;gap:8px"><button class="bell" id="gear" aria-label="Sauvegarde"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></button>
+  <button class="bell" id="bell" aria-label="Activer les rappels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></button></div>
+</header>
+
+<style>
+.prog{display:flex;align-items:center;gap:12px;margin:14px 0 6px}
+.bar{flex:1;height:8px;border-radius:4px;background:var(--card);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.prog b{font-size:14px;color:var(--mute);font-weight:600;white-space:nowrap}
+h2{font-size:13px;font-weight:700;color:var(--mute);margin:22px 0 6px}
+h2.late{color:var(--acc)}
+.list{list-style:none;margin:0;padding:0}
+.it{display:grid;grid-template-columns:64px 1fr 44px;align-items:center;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
+.tm{font-size:20px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tm.none{font-size:13px;font-weight:600;color:var(--mute)}
+.it.now .tm{color:var(--acc)}
+.bd{cursor:pointer;padding:2px 0}
+.bd .t{font-weight:600;overflow-wrap:anywhere}
+.bd .n{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.bd .d{font-size:13px;color:var(--acc);font-weight:600}
+.ck{width:44px;height:44px;display:grid;place-items:center}
+.ck span{width:26px;height:26px;border-radius:13px;border:2px solid var(--line);display:grid;place-items:center;transition:.15s}
+.it.done .ck span{background:var(--ok);border-color:var(--ok)}
+.it.done .ck span::after{content:"";width:10px;height:6px;border:2.5px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.it.done .t{text-decoration:line-through;color:var(--mute)}
+.it.done .tm{color:var(--mute)}
+.empty{padding:36px 8px;text-align:center;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
+.mini{font-size:13px;font-weight:600;color:var(--acc);padding:6px 0}
+</style>
+<main>
+<section class="view on" id="v-today">
+  <div class="prog"><div class="bar"><i id="pbar"></i></div><b id="ptxt"></b></div>
+  <div id="today"></div>
+</section>
+
+<style>
+.mhead{display:flex;align-items:center;justify-content:space-between;margin:14px 0 8px}
+.mhead b{font-size:20px;font-weight:800;text-transform:capitalize}
+.nav{width:44px;height:44px;border-radius:22px;background:var(--card);font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.dow{font-size:12px;color:var(--mute);font-weight:700;padding:4px 0}
+.day{aspect-ratio:1;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-weight:600;font-variant-numeric:tabular-nums;min-height:44px}
+.day.out{color:var(--mute);opacity:.45}
+.day.td{color:var(--acc);font-weight:800}
+.day.sel{background:var(--ink);color:var(--bg)}
+.dots{display:flex;gap:3px;height:6px}
+.dots i{width:6px;height:6px;border-radius:3px;background:var(--acc)}
+.dots i.dn{background:var(--ok)}
+.day.sel .dots i{box-shadow:0 0 0 1.5px var(--bg)}
+</style>
+<section class="view" id="v-cal">
+  <div class="mhead"><button class="nav" id="prv" aria-label="Mois précédent">‹</button><b id="mlbl"></b><button class="nav" id="nxt" aria-label="Mois suivant">›</button></div>
+  <div class="grid" id="cal"></div>
+  <h2 id="seltl"></h2>
+  <div id="selday"></div>
+</section>
+
+<style>
+.rt-it{grid-template-columns:44px 1fr 64px}
+.rt-it .ck{order:-1}
+.rt-it .tm{text-align:right;font-size:15px;font-weight:700;color:var(--mute)}
+.wk{display:flex;gap:6px;margin-top:4px}
+.wk i{width:8px;height:8px;border-radius:4px;background:var(--line)}
+.wk i.y{background:var(--ok)}
+.rt-done{margin:18px 0 0;padding:16px;border-radius:16px;background:color-mix(in srgb,var(--ok) 14%,var(--bg));font-weight:700;text-align:center}
+</style>
+<section class="view" id="v-rt">
+  <div class="prog"><div class="bar"><i id="rbar"></i></div><b id="rtxt"></b></div>
+  <div id="rt"></div>
+  <p class="note">Cette liste se remet à zéro chaque jour à minuit. Les points montrent tes 7 derniers jours. Touche un élément pour le modifier.</p>
+</section>
+
+<section class="view" id="v-all">
+  <div id="all"></div>
+</section>
+</main>
+
+<style>
+.tabs{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr 68px 1fr 1fr;padding:6px 8px env(safe-area-inset-bottom);z-index:5}
+.tab{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;white-space:nowrap;font-weight:600;color:var(--mute);padding:6px 0;min-height:52px}
+.tab svg{width:24px;height:24px}
+.tab.on{color:var(--ink)}
+.fab{width:56px;height:56px;border-radius:28px;background:var(--acc);color:#fff;font-size:30px;line-height:1;margin:-18px auto 0;box-shadow:0 6px 18px color-mix(in srgb,var(--acc) 40%,transparent);display:grid;place-items:center}
+</style>
+<nav class="tabs">
+  <button class="tab on" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Aujourd'hui</button>
+  <button class="tab" data-v="rt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><path d="M9 12l2 2 4-4"/></svg>Quotidien</button>
+  <button class="fab" id="add" aria-label="Ajouter">+</button>
+  <button class="tab" data-v="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendrier</button>
+  <button class="tab" data-v="all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>À venir</button>
+</nav>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;z-index:10;align-items:flex-end;justify-content:center}
+.ov.on{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:18px 20px calc(20px + env(safe-area-inset-bottom));animation:up .22s ease-out;max-height:92vh;overflow:auto}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sheet h3{margin:0 0 14px;font-size:20px;font-weight:800}
+label{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:12px 0 4px}
+input,textarea,select{-webkit-user-select:text;user-select:text;width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);min-height:46px}
+textarea{resize:vertical;min-height:70px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.quick button{background:var(--card);border-radius:16px;padding:6px 12px;font-size:14px;font-weight:600;min-height:34px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.btn{flex:1;min-height:48px;border-radius:14px;font-weight:700;padding:0 14px;background:var(--card)}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.del{flex:none;color:var(--acc)}
+.btn.ics{flex-basis:100%;background:var(--accs);color:var(--acc)}
+.toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translate(-50%,-140%);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;font-weight:600;z-index:20;transition:transform .3s;width:max-content;max-width:calc(100vw - 32px);display:flex;gap:10px;align-items:center}
+.toast.on{transform:translate(-50%,0)}
+.toast button{color:var(--acc);font-weight:800;min-height:36px}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+</style>
+<div class="ov" id="ov">
+  <form class="sheet" id="frm" autocomplete="off">
+    <h3 id="ftl">Nouvelle tâche</h3>
+    <label for="f-t">Tâche</label>
+    <input id="f-t" required placeholder="Ex. Appeler le dentiste">
+    <div class="row">
+      <div><label for="f-d">Date</label><input id="f-d" type="date" required></div>
+      <div><label for="f-h">Heure du rappel</label><input id="f-h" type="time"></div>
+    </div>
+    <div class="quick" id="qk">
+      <button type="button" data-q="0">Aujourd'hui</button><button type="button" data-q="1">Demain</button><button type="button" data-q="7">Dans 1 semaine</button><button type="button" data-h="">Sans heure</button>
+    </div>
+    <label for="f-n">Note</label>
+    <textarea id="f-n" placeholder="Facultatif"></textarea>
+    <div class="acts">
+      <button type="button" class="btn del" id="fdel" hidden>Supprimer</button>
+      <button type="button" class="btn" id="fcancel">Annuler</button>
+      <button type="submit" class="btn pri">Enregistrer</button>
+      <button type="button" class="btn ics" id="fics" hidden>Ajouter au calendrier iPhone (rappel garanti)</button>
+    </div>
+  </form>
+</div>
+<div class="ov" id="ov3">
+  <form class="sheet" id="rfrm" autocomplete="off">
+    <h3 id="rftl">Nouvelle habitude</h3>
+    <label for="r-t">À faire chaque jour</label>
+    <input id="r-t" required placeholder="Ex. Boire 1,5 L d'eau">
+    <label for="r-h">Heure du rappel (facultatif)</label>
+    <input id="r-h" type="time">
+    <div class="acts">
+      <button type="button" class="btn del" id="rdel" hidden>Supprimer</button>
+      <button type="button" class="btn" id="rcancel">Annuler</button>
+      <button type="submit" class="btn pri">Enregistrer</button>
+    </div>
+  </form>
+</div>
+<div class="ov" id="ov2">
+  <div class="sheet">
+    <h3>Tes données</h3>
+    <p class="note" style="margin-top:0">Tout est enregistré uniquement dans ce téléphone, rien n'est envoyé ailleurs. Fais une sauvegarde de temps en temps : si tu supprimes l'appli de l'écran d'accueil, iOS efface ses données.</p>
+    <div class="acts">
+      <button type="button" class="btn pri" id="bexp">Exporter une sauvegarde</button>
+      <label class="btn" style="display:grid;place-items:center;margin:0;color:var(--ink);font-size:16px">Importer<input type="file" id="bimp" accept=".json,application/json" hidden></label>
+      <button type="button" class="btn ics" id="bweek">Ajouter les 7 prochains jours au calendrier iPhone</button>
+      <button type="button" class="btn" id="bclose" style="flex-basis:100%">Fermer</button>
+    </div>
+    <p class="note" id="bstat"></p>
+  </div>
+</div>
+<div class="toast" id="toast"><span id="tmsg"></span><button id="tact" hidden></button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const addD=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtLong=s=>parse(s).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const today=()=>ymd(new Date());
+const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const LS='taches.v1',LSN='taches.notified';
+const lsGet=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+
+let tasks=lsGet(LS,[]);let view='today';
+let cm=new Date();cm.setDate(1);let sel=today();let editing=null;
+let notified=lsGet(LSN,{});
+const LSR='taches.routine',LSC='taches.checks';
+let routine=lsGet(LSR,[]);let checks=lsGet(LSC,{});let redit=null;
+const saveR=()=>{lsSet(LSR,routine);lsSet(LSC,checks);render()};
+
+const sortT=a=>a.slice().sort((x,y)=>(x.date+(x.time||'99')).localeCompare(y.date+(y.time||'99')));
+
+function item(t,showDate){
+  const late=!t.done&&(t.date<today()||(t.date===today()&&t.time&&t.time<=nowHM()));
+  return `<li class="it${t.done?' done':''}${late&&t.date===today()?' now':''}" data-id="${esc(t.id)}">
+  <div class="tm${t.time?'':' none'}">${t.time?esc(t.time.replace(':','h')):'—'}</div>
+  <div class="bd" data-e="${esc(t.id)}"><div class="t">${esc(t.title)}</div>${showDate?`<div class="d">${esc(cap(fmtLong(t.date)))}</div>`:''}${t.notes?`<div class="n">${esc(t.notes)}</div>`:''}</div>
+  <button class="ck" data-c="${esc(t.id)}" aria-label="${t.done?'Marquer à faire':'Marquer faite'}"><span></span></button></li>`;
+}
+const ul=(arr,sd)=>`<ul class="list">${arr.map(t=>item(t,sd)).join('')}</ul>`;
+
+function renderToday(){
+  const td=today();
+  const late=sortT(tasks.filter(t=>!t.done&&t.date<td));
+  const tod=sortT(tasks.filter(t=>t.date===td));
+  const todo=tod.filter(t=>!t.done),done=tod.filter(t=>t.done);
+  const n=tod.length,k=done.length;
+  $('#pbar').style.width=n?(k/n*100)+'%':'0';
+  $('#ptxt').textContent=n?`${k} / ${n} faites`:'Rien de prévu';
+  let h='';
+  if(late.length)h+=`<h2 class="late">En retard (${late.length})</h2>${ul(late,true)}<button class="mini" id="mvlate">Tout reporter à aujourd'hui</button>`;
+  h+=`<h2>À faire</h2>`+(todo.length?ul(todo):`<div class="empty"><b>${n?'Tout est fait 🎉'.replace(' 🎉',''):'Journée libre'}</b>${n?'Bravo, la liste du jour est vide.':'Touche + pour ajouter une tâche.'}</div>`);
+  if(done.length)h+=`<h2>Faites</h2>${ul(done)}`;
+  $('#today').innerHTML=h;
+  const mv=$('#mvlate');if(mv)mv.onclick=()=>late.forEach(t=>save({...t,date:td}));
+}
+function renderCal(){
+  $('#mlbl').textContent=cm.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+  const y=cm.getFullYear(),m=cm.getMonth();
+  const start=new Date(y,m,1);const off=(start.getDay()+6)%7;start.setDate(1-off);
+  const by={};tasks.forEach(t=>(by[t.date]=by[t.date]||[]).push(t));
+  let h=['L','M','M','J','V','S','D'].map(d=>`<div class="dow">${d}</div>`).join('');
+  for(let i=0;i<42;i++){
+    const d=new Date(start);d.setDate(start.getDate()+i);const s=ymd(d);const L=by[s]||[];
+    if(i===35&&d.getMonth()!==m)break;
+    h+=`<button class="day${d.getMonth()!==m?' out':''}${s===today()?' td':''}${s===sel?' sel':''}" data-d="${s}">${d.getDate()}<span class="dots">${L.slice(0,3).map(t=>`<i class="${t.done?'dn':''}"></i>`).join('')}</span></button>`;
+  }
+  $('#cal').innerHTML=h;
+  $('#seltl').textContent=cap(fmtLong(sel));
+  const L=sortT(tasks.filter(t=>t.date===sel));
+  $('#selday').innerHTML=L.length?ul(L):`<div class="empty"><b>Aucune tâche</b><button class="mini" id="addsel">+ Ajouter ce jour-là</button></div>`;
+  const a=$('#addsel');if(a)a.onclick=()=>openForm(null,sel);
+}
+function renderAll(){
+  const td=today();const up=sortT(tasks.filter(t=>t.date>td&&!t.done));
+  if(!up.length){$('#all').innerHTML=`<div class="empty"><b>Rien à venir</b>Les tâches des prochains jours s'afficheront ici.</div>`;return}
+  const g={};up.forEach(t=>(g[t.date]=g[t.date]||[]).push(t));
+  $('#all').innerHTML=Object.keys(g).map(d=>`<h2>${esc(cap(fmtLong(d)))}${d===addD(td,1)?' · demain':''}</h2>${ul(g[d])}`).join('');
+}
+function renderRt(){
+  const td=today(),c=checks[td]||{};
+  const L=routine.slice().sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  const k=L.filter(x=>c[x.id]).length;
+  $('#rbar').style.width=L.length?(k/L.length*100)+'%':'0';
+  $('#rtxt').textContent=L.length?`${k} / ${L.length} aujourd'hui`:'Aucune habitude';
+  if(!L.length){$('#rt').innerHTML=`<div class="empty"><b>Ta routine du jour</b>Ajoute ce que tu fais chaque jour (sport, lecture, médicaments…) avec le bouton +.</div>`;return}
+  const days=[...Array(7)].map((_,i)=>addD(td,i-6));
+  $('#rt').innerHTML=`<ul class="list">${L.map(x=>`<li class="it rt-it${c[x.id]?' done':''}">
+    <button class="ck" data-rc="${esc(x.id)}" aria-label="Cocher"><span></span></button>
+    <div class="bd" data-re="${esc(x.id)}"><div class="t">${esc(x.title)}</div><div class="wk">${days.map(d=>`<i class="${(checks[d]||{})[x.id]?'y':''}"></i>`).join('')}</div></div>
+    <div class="tm">${x.time?esc(x.time.replace(':','h')):''}</div></li>`).join('')}</ul>`+(k===L.length?`<div class="rt-done">Routine terminée pour aujourd'hui</div>`:'');
+}
+function render(){
+  const T={today:["Aujourd'hui",cap(fmtLong(today()))],cal:['Calendrier','Touche un jour'],all:['À venir','Les prochains jours'],rt:['Quotidien','Ta routine de chaque jour']}[view];
+  $('#ttl').textContent=T[0];$('#subttl').textContent=T[1];
+  renderToday();renderCal();renderAll();renderRt();
+}
+
+/* stockage */
+function save(t){
+  t.updated=Date.now();
+  const i=tasks.findIndex(x=>x.id===t.id);if(i<0)tasks.push(t);else tasks[i]=t;
+  lsSet(LS,tasks);render();
+}
+function del(id){
+  tasks=tasks.filter(t=>t.id!==id);lsSet(LS,tasks);render();
+}
+
+/* formulaire */
+function openForm(t,d){
+  editing=t;$('#ftl').textContent=t?'Modifier la tâche':'Nouvelle tâche';
+  $('#f-t').value=t?.title||'';$('#f-d').value=t?.date||d||today();$('#f-h').value=t?.time||'';$('#f-n').value=t?.notes||'';
+  $('#fdel').hidden=!t;$('#fics').hidden=!t;
+  $('#ov').classList.add('on');setTimeout(()=>{if(!t)$('#f-t').focus()},60);
+}
+const closeForm=()=>$('#ov').classList.remove('on');
+$('#frm').addEventListener('submit',e=>{
+  e.preventDefault();const title=$('#f-t').value.trim();if(!title)return;
+  const t={...(editing||{id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),done:false,created:Date.now()}),title,date:$('#f-d').value||today(),time:$('#f-h').value||'',notes:$('#f-n').value.trim()};
+  if(editing&&(editing.date!==t.date||editing.time!==t.time))delete notified[t.id];
+  save(t);closeForm();toast(editing?'Tâche modifiée':'Tâche ajoutée',t.time?'Calendrier iPhone':null,()=>ics([t]));
+});
+$('#fcancel').onclick=closeForm;
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeForm()});
+$('#fdel').onclick=()=>{const t=editing;del(t.id);closeForm();toast('Tâche supprimée','Annuler',()=>save(t))};
+$('#fics').onclick=()=>editing&&ics([editing]);
+$('#qk').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.q!=null)$('#f-d').value=addD(today(),+b.dataset.q);if(b.dataset.h!=null)$('#f-h').value=''});
+
+/* clics listes */
+document.addEventListener('click',e=>{
+  const c=e.target.closest('[data-c]');if(c){const t=tasks.find(x=>x.id===c.dataset.c);if(t){save({...t,done:!t.done});if(!t.done&&navigator.vibrate)try{navigator.vibrate(15)}catch(_){}}return}
+  const rc=e.target.closest('[data-rc]');if(rc){const td=today();const c={...(checks[td]||{})};const id=rc.dataset.rc;if(c[id])delete c[id];else{c[id]=1;try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}}checks[td]=c;
+    const keep=addD(td,-60);for(const d in checks)if(d<keep)delete checks[d];saveR();return}
+  const re=e.target.closest('[data-re]');if(re){openR(routine.find(x=>x.id===re.dataset.re));return}
+  const ed=e.target.closest('[data-e]');if(ed){openForm(tasks.find(x=>x.id===ed.dataset.e));return}
+  const dd=e.target.closest('[data-d]');if(dd){sel=dd.dataset.d;const d=parse(sel);if(d.getMonth()!==cm.getMonth()){cm=new Date(d.getFullYear(),d.getMonth(),1)}renderCal();return}
+  const tb=e.target.closest('.tab');if(tb){view=tb.dataset.v;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===tb));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+view));render();scrollTo(0,0)}
+});
+$('#add').onclick=()=>view==='rt'?openR(null):openForm(null,view==='cal'?sel:today());
+function openR(x){redit=x;$('#rftl').textContent=x?"Modifier l'habitude":'Nouvelle habitude';$('#r-t').value=x?.title||'';$('#r-h').value=x?.time||'';$('#rdel').hidden=!x;$('#ov3').classList.add('on');setTimeout(()=>{if(!x)$('#r-t').focus()},60)}
+const closeR=()=>$('#ov3').classList.remove('on');
+$('#rfrm').addEventListener('submit',e=>{e.preventDefault();const title=$('#r-t').value.trim();if(!title)return;
+  const x={...(redit||{id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}),title,time:$('#r-h').value||''};
+  const i=routine.findIndex(y=>y.id===x.id);if(i<0)routine.push(x);else routine[i]=x;saveR();closeR();toast(redit?'Habitude modifiée':'Habitude ajoutée')});
+$('#rcancel').onclick=closeR;
+$('#ov3').addEventListener('click',e=>{if(e.target.id==='ov3')closeR()});
+$('#rdel').onclick=()=>{const x=redit,i=routine.indexOf(x);routine=routine.filter(y=>y!==x);saveR();closeR();toast('Habitude supprimée','Annuler',()=>{routine.splice(i,0,x);saveR()})};
+$('#prv').onclick=()=>{cm.setMonth(cm.getMonth()-1);renderCal()};
+$('#nxt').onclick=()=>{cm.setMonth(cm.getMonth()+1);renderCal()};
+
+/* toast */
+let tt;
+function toast(msg,act,fn){
+  $('#tmsg').textContent=msg;const b=$('#tact');b.hidden=!act;if(act){b.textContent=act;b.onclick=()=>{fn();$('#toast').classList.remove('on')}}
+  $('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),act?6000:2600);
+}
+
+/* rappels : quand l'heure passe */
+function canNotify(){try{return 'Notification' in window&&Notification.permission==='granted'}catch(e){return false}}
+function bellState(){$('#bell').classList.toggle('on',canNotify())}
+$('#bell').onclick=async()=>{
+  try{if('Notification' in window){const p=await Notification.requestPermission();bellState();if(p==='granted'){toast('Rappels activés');return}}}catch(e){}
+  toast("Notifications refusées : autorise-les dans Réglages › Notifications › Mes tâches.");
+};
+function check(){
+  const td=today(),hm=nowHM();let changed=false;
+  tasks.forEach(t=>{
+    if(t.done||!t.time||t.date!==td||t.time>hm||notified[t.id])return;
+    notified[t.id]=td;changed=true;
+    toast('⏰ '+t.title,'Fait',()=>save({...t,done:true}));
+    try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+    notify('Rappel · '+t.time.replace(':','h'),t.title,t.id);
+  });
+  const c=checks[td]||{};
+  routine.forEach(x=>{const k=x.id+'@'+td;if(!x.time||x.time>hm||c[x.id]||notified[k])return;notified[k]=td;changed=true;
+    toast('⏰ '+x.title,'Fait',()=>{checks[td]={...(checks[td]||{}),[x.id]:1};saveR()});
+    try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+    notify('Routine · '+x.time.replace(':','h'),x.title,k);});
+  if(changed){for(const k in notified)if(notified[k]<td)delete notified[k];lsSet(LSN,notified)}
+  render();
+}
+setInterval(check,20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+
+/* export calendrier iPhone (.ics avec alarme) */
+function notify(title,body,tag){
+  try{if(!canNotify())return;
+    if(swReg&&swReg.showNotification)swReg.showNotification(title,{body,tag,icon:'icon-192.png',badge:'icon-192.png'});
+    else new Notification(title,{body,tag});
+  }catch(e){}
+}
+function save2(name,txt,type){
+  const blob=new Blob([txt],{type});const u=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},4000);
+}
+function ics(list){
+  const st=new Date();
+  const stamp=st.getUTCFullYear()+pad(st.getUTCMonth()+1)+pad(st.getUTCDate())+'T'+pad(st.getUTCHours())+pad(st.getUTCMinutes())+'00Z';
+  const it=s=>String(s).replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+  const ev=list.map(t=>{const D=t.date.replace(/-/g,'');let when,alarm;
+    if(t.time){const[h,m]=t.time.split(':');const e=new Date(parse(t.date));e.setHours(+h,+m+30);
+      when=`DTSTART:${D}T${h}${m}00\r\nDTEND:${ymd(e).replace(/-/g,'')}T${pad(e.getHours())}${pad(e.getMinutes())}00`;alarm='PT0M'}
+    else{when=`DTSTART;VALUE=DATE:${D}\r\nDTEND;VALUE=DATE:${addD(t.date,1).replace(/-/g,'')}`;alarm='PT9H'}
+    return ['BEGIN:VEVENT',`UID:${t.id}@mes-taches`,`DTSTAMP:${stamp}`,when,`SUMMARY:${it(t.title)}`,t.notes?`DESCRIPTION:${it(t.notes)}`:'','BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${it(t.title)}`,`TRIGGER:${alarm}`,'END:VALARM','END:VEVENT'].filter(Boolean).join('\r\n')});
+  if(!ev.length){toast('Aucune tâche à exporter');return}
+  const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mes taches//FR','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n');
+  const name=list.length===1?(list[0].title.replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,40)||'tache')+'.ics':'mes-taches.ics';
+  save2(name,body,'text/calendar');
+}
+/* sauvegarde */
+$('#gear').onclick=()=>{$('#bstat').textContent=`${tasks.length} tâche${tasks.length>1?'s':''} enregistrée${tasks.length>1?'s':''} sur ce téléphone.`;$('#ov2').classList.add('on')};
+$('#bclose').onclick=()=>$('#ov2').classList.remove('on');
+$('#ov2').addEventListener('click',e=>{if(e.target.id==='ov2')$('#ov2').classList.remove('on')});
+$('#bexp').onclick=()=>save2('mes-taches-'+today()+'.json',JSON.stringify({app:'mes-taches',v:2,tasks,routine,checks},null,1),'application/json');
+$('#bweek').onclick=()=>{const td=today(),end=addD(td,7);ics(sortT(tasks.filter(t=>!t.done&&t.date>=td&&t.date<=end)))};
+$('#bimp').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());const L=Array.isArray(d)?d:d.tasks;if(!Array.isArray(L))throw 0;
+    const ok=L.filter(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)).map(t=>({id:t.id,title:t.title,date:t.date,time:/^\d{2}:\d{2}$/.test(t.time||'')?t.time:'',notes:String(t.notes||''),done:!!t.done,created:t.created||Date.now()}));
+    if(d&&Array.isArray(d.routine)){const rm=new Map(routine.map(x=>[x.id,x]));d.routine.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').forEach(x=>rm.set(x.id,{id:x.id,title:x.title,time:/^\d{2}:\d{2}$/.test(x.time||'')?x.time:''}));routine=[...rm.values()]}
+    if(d&&d.checks&&typeof d.checks==='object')for(const k in d.checks)if(/^\d{4}-\d{2}-\d{2}$/.test(k))checks[k]={...d.checks[k],...(checks[k]||{})};
+    lsSet(LSR,routine);lsSet(LSC,checks);
+    const m=new Map(tasks.map(t=>[t.id,t]));ok.forEach(t=>m.set(t.id,t));tasks=[...m.values()];lsSet(LS,tasks);render();
+    $('#ov2').classList.remove('on');toast(ok.length+' tâche(s) importée(s)');
+  }catch(_){toast('Fichier de sauvegarde illisible')}
+  e.target.value='';
+};
+
+/* démarrage */
+let swReg=null;
+render();bellState();check();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(r=>{swReg=r}).catch(()=>{});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+if(!standalone&&/iPhone|iPad/.test(navigator.userAgent)&&!lsGet('taches.hint',0)){
+  setTimeout(()=>toast("Pour l'installer : Partager › Sur l'écran d'accueil",'OK',()=>lsSet('taches.hint',1)),1200);
+}
+}
+</script>
+</body>
+</html>
