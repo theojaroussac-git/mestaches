@@ -122,12 +122,23 @@ h2.late{color:var(--acc)}
 .wk{display:flex;gap:6px;margin-top:4px}
 .wk i{width:8px;height:8px;border-radius:4px;background:var(--line)}
 .wk i.y{background:var(--ok)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;margin-top:12px}
+.seg button{min-height:40px;border-radius:9px;font-weight:700;color:var(--mute)}
+.seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.tog{color:var(--ink);font-size:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:12px 14px;background:var(--card);border-radius:12px;font-weight:600;cursor:pointer}
+.tog small{display:block;font-size:13px;font-weight:500;color:var(--mute)}
+.sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;min-height:0;height:31px;padding:0;border-radius:16px;background:var(--line);border:0;position:relative;transition:.2s;cursor:pointer}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.2s}
+.sw:checked{background:var(--ok)}.sw:checked::after{left:22px}
+.rep{font-size:12px;font-weight:700;color:var(--mute);margin-left:4px;white-space:nowrap}
+.rt-it.fut .ck{opacity:.35}
 .rt-done{margin:18px 0 0;padding:16px;border-radius:16px;background:color-mix(in srgb,var(--ok) 14%,var(--bg));font-weight:700;text-align:center}
 </style>
 <section class="view" id="v-rt">
+  <div class="seg" id="rseg"><button data-rd="0" class="on">Aujourd'hui</button><button data-rd="1">Demain</button></div>
   <div class="prog"><div class="bar"><i id="rbar"></i></div><b id="rtxt"></b></div>
   <div id="rt"></div>
-  <p class="note">Cette liste se remet à zéro chaque jour à minuit. Les points montrent tes 7 derniers jours. Touche un élément pour le modifier.</p>
+  <p class="note">Passe sur « Demain » pour préparer ta journée la veille. Les tâches marquées ↻ reviennent chaque jour jusqu'à ce que tu décoches le rajout automatique. Touche une tâche pour la modifier.</p>
 </section>
 
 <section class="view" id="v-all">
@@ -198,9 +209,12 @@ textarea{resize:vertical;min-height:70px}
 </div>
 <div class="ov" id="ov3">
   <form class="sheet" id="rfrm" autocomplete="off">
-    <h3 id="rftl">Nouvelle habitude</h3>
-    <label for="r-t">À faire chaque jour</label>
+    <h3 id="rftl">Tâche quotidienne</h3>
+    <label for="r-t">Tâche</label>
     <input id="r-t" required placeholder="Ex. Boire 1,5 L d'eau">
+    <label>Pour quand ?</label>
+    <div class="seg" id="r-w" style="margin-top:0"><button type="button" data-w="0">Rajouter aujourd'hui</button><button type="button" data-w="1">Rajouter pour demain</button></div>
+    <label class="tog" for="r-a"><span>Rajout automatique le jour d'après<small>Elle revient chaque jour tant que c'est coché</small></span><input type="checkbox" class="sw" id="r-a"></label>
     <label for="r-h">Heure du rappel (facultatif)</label>
     <input id="r-h" type="time">
     <label>Couleur</label>
@@ -286,8 +300,10 @@ function pick(el,v){
 }
 ['#f-c','#r-c'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('[data-pk]');if(b)pick($(id),b.dataset.pk)}));
 const LSR='taches.routine',LSC='taches.checks';
-let routine=lsGet(LSR,[]);let checks=lsGet(LSC,{});let redit=null;
-const saveR=()=>{lsSet(LSR,routine);lsSet(LSC,checks);render()};
+let routine=lsGet(LSR,[]);let checks=lsGet(LSC,{});let redit=null;let rday=0;
+const isAuto=x=>x.auto!==false;
+const vis=(x,D)=>isAuto(x)?(!x.date||x.date<=D):x.date===D;
+const saveR=()=>{const old=addD(today(),-60);routine=routine.filter(x=>isAuto(x)||!x.date||x.date>=old);lsSet(LSR,routine);lsSet(LSC,checks);render()};
 
 const sortT=a=>a.slice().sort((x,y)=>(x.date+(x.time||'99')).localeCompare(y.date+(y.time||'99')));
 
@@ -339,20 +355,21 @@ function renderAll(){
   $('#all').innerHTML=Object.keys(g).map(d=>`<h2>${esc(cap(fmtLong(d)))}${d===addD(td,1)?' · demain':''}</h2>${ul(g[d])}`).join('');
 }
 function renderRt(){
-  const td=today(),c=checks[td]||{};
-  const L=routine.filter(F).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  const td=addD(today(),rday),c=checks[td]||{},fut=rday>0;
+  document.querySelectorAll('#rseg button').forEach(b=>b.classList.toggle('on',+b.dataset.rd===rday));
+  const L=routine.filter(x=>vis(x,td)&&F(x)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
   const k=L.filter(x=>c[x.id]).length;
   $('#rbar').style.width=L.length?(k/L.length*100)+'%':'0';
-  $('#rtxt').textContent=L.length?`${k} / ${L.length} aujourd'hui`:'Aucune habitude';
-  if(!L.length){$('#rt').innerHTML=filt!==''&&routine.length?`<div class="empty"><b>Rien dans cette couleur</b>Touche « Toutes » pour tout revoir.</div>`:`<div class="empty"><b>Ta routine du jour</b>Ajoute ce que tu fais chaque jour (sport, lecture, médicaments…) avec le bouton +.</div>`;return}
+  $('#rtxt').textContent=L.length?(fut?`${L.length} prévue${L.length>1?'s':''} demain`:`${k} / ${L.length} aujourd'hui`):(fut?'Rien de prévu demain':'Rien pour aujourd\'hui');
+  if(!L.length){$('#rt').innerHTML=filt!==''&&routine.some(x=>vis(x,td))?`<div class="empty"><b>Rien dans cette couleur</b>Touche « Toutes » pour tout revoir.</div>`:(fut?`<div class="empty"><b>Prépare ta journée de demain</b>Touche + pour ajouter ce que tu feras demain.</div>`:`<div class="empty"><b>Ta liste du jour</b>Ajoute ce que tu fais aujourd'hui (sport, lecture, médicaments…) avec le bouton +.</div>`);return}
   const days=[...Array(7)].map((_,i)=>addD(td,i-6));
-  $('#rt').innerHTML=`<ul class="list">${L.map(x=>`<li class="it rt-it${c[x.id]?' done':''}">
+  $('#rt').innerHTML=`<ul class="list">${L.map(x=>`<li class="it rt-it${c[x.id]?' done':''}${fut?' fut':''}">
     <button class="ck" data-rc="${esc(x.id)}" aria-label="Cocher"><span></span></button>
-    <div class="bd" data-re="${esc(x.id)}"><div class="t">${dot(x)}${esc(x.title)}</div><div class="wk">${days.map(d=>`<i class="${(checks[d]||{})[x.id]?'y':''}"></i>`).join('')}</div></div>
-    <div class="tm">${x.time?esc(x.time.replace(':','h')):''}</div></li>`).join('')}</ul>`+(k===L.length?`<div class="rt-done">Routine terminée pour aujourd'hui</div>`:'');
+    <div class="bd" data-re="${esc(x.id)}"><div class="t">${dot(x)}${esc(x.title)}${isAuto(x)?'<span class="rep">↻</span>':''}</div>${isAuto(x)&&!fut?`<div class="wk">${days.map(d=>`<i class="${(checks[d]||{})[x.id]?'y':''}"></i>`).join('')}</div>`:''}</div>
+    <div class="tm">${x.time?esc(x.time.replace(':','h')):''}</div></li>`).join('')}</ul>`+(k===L.length&&!fut?`<div class="rt-done">Tout est fait pour aujourd'hui</div>`:'');
 }
 function render(){
-  const T={today:["Aujourd'hui",cap(fmtLong(today()))],cal:['Calendrier','Touche un jour'],all:['À venir','Les prochains jours'],rt:['Quotidien','Ta routine de chaque jour']}[view];
+  const T={today:["Aujourd'hui",cap(fmtLong(today()))],cal:['Calendrier','Touche un jour'],all:['À venir','Les prochains jours'],rt:['Quotidien',rday?'Préparer demain':'Ta liste du jour']}[view];
   $('#ttl').textContent=T[0];$('#subttl').textContent=T[1];
   renderF();renderToday();renderCal();renderAll();renderRt();
 }
@@ -392,7 +409,9 @@ document.addEventListener('click',e=>{
   const c=e.target.closest('[data-c]');if(c){const t=tasks.find(x=>x.id===c.dataset.c);if(t){save({...t,done:!t.done});if(!t.done&&navigator.vibrate)try{navigator.vibrate(15)}catch(_){}}return}
   if(e.target.closest('#cedit')){openCE();return}
   const fb=e.target.closest('[data-f]');if(fb){filt=fb.dataset.f;lsSet(LSF,filt);render();return}
-  const rc=e.target.closest('[data-rc]');if(rc){const td=today();const c={...(checks[td]||{})};const id=rc.dataset.rc;if(c[id])delete c[id];else{c[id]=1;try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}}checks[td]=c;
+  const rd=e.target.closest('[data-rd]');if(rd){rday=+rd.dataset.rd;render();return}
+  const rc=e.target.closest('[data-rc]');if(rc&&rday>0){toast('Tu pourras la cocher demain');return}
+  if(rc){const td=today();const c={...(checks[td]||{})};const id=rc.dataset.rc;if(c[id])delete c[id];else{c[id]=1;try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}}checks[td]=c;
     const keep=addD(td,-60);for(const d in checks)if(d<keep)delete checks[d];saveR();return}
   const re=e.target.closest('[data-re]');if(re){openR(routine.find(x=>x.id===re.dataset.re));return}
   const ed=e.target.closest('[data-e]');if(ed){openForm(tasks.find(x=>x.id===ed.dataset.e));return}
@@ -400,14 +419,20 @@ document.addEventListener('click',e=>{
   const tb=e.target.closest('.tab');if(tb){view=tb.dataset.v;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===tb));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+view));render();scrollTo(0,0)}
 });
 $('#add').onclick=()=>view==='rt'?openR(null):openForm(null,view==='cal'?sel:today());
-function openR(x){redit=x;$('#rftl').textContent=x?"Modifier l'habitude":'Nouvelle habitude';$('#r-t').value=x?.title||'';$('#r-h').value=x?.time||'';pick($('#r-c'),x?(okc(x.c)?String(x.c):''):filt);$('#rdel').hidden=!x;$('#ov3').classList.add('on');setTimeout(()=>{if(!x)$('#r-t').focus()},60)}
+function setW(w){$('#r-w').dataset.v=w;$('#r-w').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.w===String(w)))}
+$('#r-w').addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(b)setW(b.dataset.w)});
+function openR(x){redit=x;$('#rftl').textContent=x?'Modifier la tâche':'Tâche quotidienne';
+  setW(x?(x.date&&x.date>today()?'1':'0'):String(rday));$('#r-a').checked=x?isAuto(x):false;$('#r-t').value=x?.title||'';$('#r-h').value=x?.time||'';pick($('#r-c'),x?(okc(x.c)?String(x.c):''):filt);$('#rdel').hidden=!x;$('#ov3').classList.add('on');setTimeout(()=>{if(!x)$('#r-t').focus()},60)}
 const closeR=()=>$('#ov3').classList.remove('on');
 $('#rfrm').addEventListener('submit',e=>{e.preventDefault();const title=$('#r-t').value.trim();if(!title)return;
-  const x={...(redit||{id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}),title,time:$('#r-h').value||'',c:$('#r-c').dataset.v||''};
-  const i=routine.findIndex(y=>y.id===x.id);if(i<0)routine.push(x);else routine[i]=x;saveR();closeR();toast(redit?'Habitude modifiée':'Habitude ajoutée')});
+  const w=+($('#r-w').dataset.v||0),auto=$('#r-a').checked;
+  let date=addD(today(),w);
+  if(redit&&isAuto(redit)&&auto&&w===0&&redit.date&&redit.date<=today())date=redit.date;
+  const x={...(redit||{id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}),title,time:$('#r-h').value||'',c:$('#r-c').dataset.v||'',auto,date};
+  const i=routine.findIndex(y=>y.id===x.id);if(i<0)routine.push(x);else routine[i]=x;rday=w;saveR();closeR();toast((redit?'Modifiée':'Ajoutée')+(w?' pour demain':" pour aujourd'hui")+(auto?' · tous les jours':''))});
 $('#rcancel').onclick=closeR;
 $('#ov3').addEventListener('click',e=>{if(e.target.id==='ov3')closeR()});
-$('#rdel').onclick=()=>{const x=redit,i=routine.indexOf(x);routine=routine.filter(y=>y!==x);saveR();closeR();toast('Habitude supprimée','Annuler',()=>{routine.splice(i,0,x);saveR()})};
+$('#rdel').onclick=()=>{const x=redit,i=routine.indexOf(x);routine=routine.filter(y=>y!==x);saveR();closeR();toast('Tâche supprimée','Annuler',()=>{routine.splice(i,0,x);saveR()})};
 $('#prv').onclick=()=>{cm.setMonth(cm.getMonth()-1);renderCal()};
 $('#nxt').onclick=()=>{cm.setMonth(cm.getMonth()+1);renderCal()};
 
@@ -435,7 +460,7 @@ function check(){
     notify('Rappel · '+t.time.replace(':','h'),t.title,t.id);
   });
   const c=checks[td]||{};
-  routine.forEach(x=>{const k=x.id+'@'+td;if(!x.time||x.time>hm||c[x.id]||notified[k])return;notified[k]=td;changed=true;
+  routine.forEach(x=>{const k=x.id+'@'+td;if(!vis(x,td)||!x.time||x.time>hm||c[x.id]||notified[k])return;notified[k]=td;changed=true;
     toast('⏰ '+x.title,'Fait',()=>{checks[td]={...(checks[td]||{}),[x.id]:1};saveR()});
     try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
     notify('Routine · '+x.time.replace(':','h'),x.title,k);});
@@ -499,7 +524,7 @@ $('#bimp').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());const L=Array.isArray(d)?d:d.tasks;if(!Array.isArray(L))throw 0;
     const ok=L.filter(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)).map(t=>({id:t.id,title:t.title,date:t.date,time:/^\d{2}:\d{2}$/.test(t.time||'')?t.time:'',notes:String(t.notes||''),c:/^[\w-]{1,24}$/.test(String(t.c??''))?String(t.c):'',done:!!t.done,created:t.created||Date.now()}));
-    if(d&&Array.isArray(d.routine)){const rm=new Map(routine.map(x=>[x.id,x]));d.routine.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').forEach(x=>rm.set(x.id,{id:x.id,title:x.title,time:/^\d{2}:\d{2}$/.test(x.time||'')?x.time:'',c:/^[\w-]{1,24}$/.test(String(x.c??''))?String(x.c):''}));routine=[...rm.values()]}
+    if(d&&Array.isArray(d.routine)){const rm=new Map(routine.map(x=>[x.id,x]));d.routine.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').forEach(x=>rm.set(x.id,{id:x.id,title:x.title,time:/^\d{2}:\d{2}$/.test(x.time||'')?x.time:'',c:/^[\w-]{1,24}$/.test(String(x.c??''))?String(x.c):'',auto:x.auto!==false,date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:''}));routine=[...rm.values()]}
     if(d&&d.checks&&typeof d.checks==='object')for(const k in d.checks)if(/^\d{4}-\d{2}-\d{2}$/.test(k))checks[k]={...d.checks[k],...(checks[k]||{})};
     if(d&&Array.isArray(d.cats)){const ic=d.cats.map((k,i)=>typeof k==='string'?{id:String(i),n:k.slice(0,20)||DEFN[i]||'Couleur',col:DEFC[i]||'#888888'}:(k&&/^[\w-]{1,24}$/.test(String(k.id))?{id:String(k.id),n:String(k.n||'Couleur').slice(0,20),col:okHex(k.col)?k.col:'#888888'}:null)).filter(Boolean);
       if(ic.length){const cm=new Map(CATS.map(k=>[k.id,k]));ic.forEach(k=>cm.set(k.id,k));CATS=[...cm.values()]}}
