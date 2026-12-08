@@ -73,7 +73,21 @@ h2.late{color:var(--acc)}
 .empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
 .mini{font-size:13px;font-weight:600;color:var(--acc);padding:6px 0}
 </style>
+<style>
+.cats{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.cats::-webkit-scrollbar{display:none}
+.cat{flex:none;display:flex;align-items:center;gap:7px;padding:0 14px;min-height:38px;border-radius:19px;background:var(--card);font-size:14px;font-weight:600;white-space:nowrap}
+.cat i,.cdot{width:10px;height:10px;border-radius:5px;flex:none}
+.cat.on{background:var(--ink);color:var(--bg)}
+.cdot{display:inline-block;margin-right:8px;vertical-align:1px}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick .cat.on{background:var(--ink);color:var(--bg)}
+.cn{display:grid;grid-template-columns:14px 1fr;gap:10px;align-items:center;margin-top:8px}
+.cn i{width:14px;height:14px;border-radius:7px}
+.fnote{font-size:13px;color:var(--mute);margin-top:6px}
+</style>
 <main>
+<div class="cats" id="fbar" role="toolbar" aria-label="Filtrer par couleur"></div>
 <section class="view on" id="v-today">
   <div class="prog"><div class="bar"><i id="pbar"></i></div><b id="ptxt"></b></div>
   <div id="today"></div>
@@ -170,6 +184,8 @@ textarea{resize:vertical;min-height:70px}
     <div class="quick" id="qk">
       <button type="button" data-q="0">Aujourd'hui</button><button type="button" data-q="1">Demain</button><button type="button" data-q="7">Dans 1 semaine</button><button type="button" data-h="">Sans heure</button>
     </div>
+    <label>Couleur</label>
+    <div class="pick" id="f-c"></div>
     <label for="f-n">Note</label>
     <textarea id="f-n" placeholder="Facultatif"></textarea>
     <div class="acts">
@@ -187,6 +203,8 @@ textarea{resize:vertical;min-height:70px}
     <input id="r-t" required placeholder="Ex. Boire 1,5 L d'eau">
     <label for="r-h">Heure du rappel (facultatif)</label>
     <input id="r-h" type="time">
+    <label>Couleur</label>
+    <div class="pick" id="r-c"></div>
     <div class="acts">
       <button type="button" class="btn del" id="rdel" hidden>Supprimer</button>
       <button type="button" class="btn" id="rcancel">Annuler</button>
@@ -198,6 +216,8 @@ textarea{resize:vertical;min-height:70px}
   <div class="sheet">
     <h3>Tes données</h3>
     <p class="note" style="margin-top:0">Tout est enregistré uniquement dans ce téléphone, rien n'est envoyé ailleurs. Fais une sauvegarde de temps en temps : si tu supprimes l'appli de l'écran d'accueil, iOS efface ses données.</p>
+    <label>Noms des couleurs</label>
+    <div id="cnames"></div>
     <div class="acts">
       <button type="button" class="btn pri" id="bexp">Exporter une sauvegarde</button>
       <label class="btn" style="display:grid;place-items:center;margin:0;color:var(--ink);font-size:16px">Importer<input type="file" id="bimp" accept=".json,application/json" hidden></label>
@@ -228,6 +248,20 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let tasks=lsGet(LS,[]);let view='today';
 let cm=new Date();cm.setDate(1);let sel=today();let editing=null;
 let notified=lsGet(LSN,{});
+const COL=['#e5482d','#2f7de1','#1f9d63','#f0a020','#8b5cf6','#e0559a'];
+const LSK='taches.cats',LSF='taches.filt';
+let cats=lsGet(LSK,['Perso','Travail','Santé','Maison','Études','Loisirs']);let filt=lsGet(LSF,'');
+const okc=c=>c!==undefined&&c!==null&&c!==''&&COL[+c]!==undefined;
+const F=x=>filt===''||(okc(x.c)&&String(x.c)===filt);
+const dot=x=>okc(x.c)?`<span class="cdot" style="background:${COL[+x.c]}"></span>`:'';
+function renderF(){
+  $('#fbar').innerHTML=`<button class="cat${filt===''?' on':''}" data-f="">Toutes</button>`+COL.map((c,i)=>`<button class="cat${filt===String(i)?' on':''}" data-f="${i}"><i style="background:${c}"></i>${esc(cats[i])}</button>`).join('');
+}
+function pick(el,v){
+  el.dataset.v=v??'';
+  el.innerHTML=`<button type="button" class="cat${el.dataset.v===''?' on':''}" data-pk="">Aucune</button>`+COL.map((c,i)=>`<button type="button" class="cat${el.dataset.v===String(i)?' on':''}" data-pk="${i}"><i style="background:${c}"></i>${esc(cats[i])}</button>`).join('');
+}
+['#f-c','#r-c'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('[data-pk]');if(b)pick($(id),b.dataset.pk)}));
 const LSR='taches.routine',LSC='taches.checks';
 let routine=lsGet(LSR,[]);let checks=lsGet(LSC,{});let redit=null;
 const saveR=()=>{lsSet(LSR,routine);lsSet(LSC,checks);render()};
@@ -238,15 +272,15 @@ function item(t,showDate){
   const late=!t.done&&(t.date<today()||(t.date===today()&&t.time&&t.time<=nowHM()));
   return `<li class="it${t.done?' done':''}${late&&t.date===today()?' now':''}" data-id="${esc(t.id)}">
   <div class="tm${t.time?'':' none'}">${t.time?esc(t.time.replace(':','h')):'—'}</div>
-  <div class="bd" data-e="${esc(t.id)}"><div class="t">${esc(t.title)}</div>${showDate?`<div class="d">${esc(cap(fmtLong(t.date)))}</div>`:''}${t.notes?`<div class="n">${esc(t.notes)}</div>`:''}</div>
+  <div class="bd" data-e="${esc(t.id)}"><div class="t">${dot(t)}${esc(t.title)}</div>${showDate?`<div class="d">${esc(cap(fmtLong(t.date)))}</div>`:''}${t.notes?`<div class="n">${esc(t.notes)}</div>`:''}</div>
   <button class="ck" data-c="${esc(t.id)}" aria-label="${t.done?'Marquer à faire':'Marquer faite'}"><span></span></button></li>`;
 }
 const ul=(arr,sd)=>`<ul class="list">${arr.map(t=>item(t,sd)).join('')}</ul>`;
 
 function renderToday(){
   const td=today();
-  const late=sortT(tasks.filter(t=>!t.done&&t.date<td));
-  const tod=sortT(tasks.filter(t=>t.date===td));
+  const late=sortT(tasks.filter(t=>!t.done&&t.date<td&&F(t)));
+  const tod=sortT(tasks.filter(t=>t.date===td&&F(t)));
   const todo=tod.filter(t=>!t.done),done=tod.filter(t=>t.done);
   const n=tod.length,k=done.length;
   $('#pbar').style.width=n?(k/n*100)+'%':'0';
@@ -262,42 +296,42 @@ function renderCal(){
   $('#mlbl').textContent=cm.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
   const y=cm.getFullYear(),m=cm.getMonth();
   const start=new Date(y,m,1);const off=(start.getDay()+6)%7;start.setDate(1-off);
-  const by={};tasks.forEach(t=>(by[t.date]=by[t.date]||[]).push(t));
+  const by={};tasks.filter(F).forEach(t=>(by[t.date]=by[t.date]||[]).push(t));
   let h=['L','M','M','J','V','S','D'].map(d=>`<div class="dow">${d}</div>`).join('');
   for(let i=0;i<42;i++){
     const d=new Date(start);d.setDate(start.getDate()+i);const s=ymd(d);const L=by[s]||[];
     if(i===35&&d.getMonth()!==m)break;
-    h+=`<button class="day${d.getMonth()!==m?' out':''}${s===today()?' td':''}${s===sel?' sel':''}" data-d="${s}">${d.getDate()}<span class="dots">${L.slice(0,3).map(t=>`<i class="${t.done?'dn':''}"></i>`).join('')}</span></button>`;
+    h+=`<button class="day${d.getMonth()!==m?' out':''}${s===today()?' td':''}${s===sel?' sel':''}" data-d="${s}">${d.getDate()}<span class="dots">${L.slice(0,3).map(t=>`<i class="${t.done?'dn':''}"${!t.done&&okc(t.c)?` style="background:${COL[+t.c]}"`:''}></i>`).join('')}</span></button>`;
   }
   $('#cal').innerHTML=h;
   $('#seltl').textContent=cap(fmtLong(sel));
-  const L=sortT(tasks.filter(t=>t.date===sel));
+  const L=sortT(tasks.filter(t=>t.date===sel&&F(t)));
   $('#selday').innerHTML=L.length?ul(L):`<div class="empty"><b>Aucune tâche</b><button class="mini" id="addsel">+ Ajouter ce jour-là</button></div>`;
   const a=$('#addsel');if(a)a.onclick=()=>openForm(null,sel);
 }
 function renderAll(){
-  const td=today();const up=sortT(tasks.filter(t=>t.date>td&&!t.done));
+  const td=today();const up=sortT(tasks.filter(t=>t.date>td&&!t.done&&F(t)));
   if(!up.length){$('#all').innerHTML=`<div class="empty"><b>Rien à venir</b>Les tâches des prochains jours s'afficheront ici.</div>`;return}
   const g={};up.forEach(t=>(g[t.date]=g[t.date]||[]).push(t));
   $('#all').innerHTML=Object.keys(g).map(d=>`<h2>${esc(cap(fmtLong(d)))}${d===addD(td,1)?' · demain':''}</h2>${ul(g[d])}`).join('');
 }
 function renderRt(){
   const td=today(),c=checks[td]||{};
-  const L=routine.slice().sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  const L=routine.filter(F).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
   const k=L.filter(x=>c[x.id]).length;
   $('#rbar').style.width=L.length?(k/L.length*100)+'%':'0';
   $('#rtxt').textContent=L.length?`${k} / ${L.length} aujourd'hui`:'Aucune habitude';
-  if(!L.length){$('#rt').innerHTML=`<div class="empty"><b>Ta routine du jour</b>Ajoute ce que tu fais chaque jour (sport, lecture, médicaments…) avec le bouton +.</div>`;return}
+  if(!L.length){$('#rt').innerHTML=filt!==''&&routine.length?`<div class="empty"><b>Rien dans cette couleur</b>Touche « Toutes » pour tout revoir.</div>`:`<div class="empty"><b>Ta routine du jour</b>Ajoute ce que tu fais chaque jour (sport, lecture, médicaments…) avec le bouton +.</div>`;return}
   const days=[...Array(7)].map((_,i)=>addD(td,i-6));
   $('#rt').innerHTML=`<ul class="list">${L.map(x=>`<li class="it rt-it${c[x.id]?' done':''}">
     <button class="ck" data-rc="${esc(x.id)}" aria-label="Cocher"><span></span></button>
-    <div class="bd" data-re="${esc(x.id)}"><div class="t">${esc(x.title)}</div><div class="wk">${days.map(d=>`<i class="${(checks[d]||{})[x.id]?'y':''}"></i>`).join('')}</div></div>
+    <div class="bd" data-re="${esc(x.id)}"><div class="t">${dot(x)}${esc(x.title)}</div><div class="wk">${days.map(d=>`<i class="${(checks[d]||{})[x.id]?'y':''}"></i>`).join('')}</div></div>
     <div class="tm">${x.time?esc(x.time.replace(':','h')):''}</div></li>`).join('')}</ul>`+(k===L.length?`<div class="rt-done">Routine terminée pour aujourd'hui</div>`:'');
 }
 function render(){
   const T={today:["Aujourd'hui",cap(fmtLong(today()))],cal:['Calendrier','Touche un jour'],all:['À venir','Les prochains jours'],rt:['Quotidien','Ta routine de chaque jour']}[view];
   $('#ttl').textContent=T[0];$('#subttl').textContent=T[1];
-  renderToday();renderCal();renderAll();renderRt();
+  renderF();renderToday();renderCal();renderAll();renderRt();
 }
 
 /* stockage */
@@ -313,14 +347,14 @@ function del(id){
 /* formulaire */
 function openForm(t,d){
   editing=t;$('#ftl').textContent=t?'Modifier la tâche':'Nouvelle tâche';
-  $('#f-t').value=t?.title||'';$('#f-d').value=t?.date||d||today();$('#f-h').value=t?.time||'';$('#f-n').value=t?.notes||'';
+  $('#f-t').value=t?.title||'';$('#f-d').value=t?.date||d||today();$('#f-h').value=t?.time||'';$('#f-n').value=t?.notes||'';pick($('#f-c'),t?(okc(t.c)?String(t.c):''):filt);
   $('#fdel').hidden=!t;$('#fics').hidden=!t;
   $('#ov').classList.add('on');setTimeout(()=>{if(!t)$('#f-t').focus()},60);
 }
 const closeForm=()=>$('#ov').classList.remove('on');
 $('#frm').addEventListener('submit',e=>{
   e.preventDefault();const title=$('#f-t').value.trim();if(!title)return;
-  const t={...(editing||{id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),done:false,created:Date.now()}),title,date:$('#f-d').value||today(),time:$('#f-h').value||'',notes:$('#f-n').value.trim()};
+  const t={...(editing||{id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),done:false,created:Date.now()}),title,date:$('#f-d').value||today(),time:$('#f-h').value||'',notes:$('#f-n').value.trim(),c:$('#f-c').dataset.v||''};
   if(editing&&(editing.date!==t.date||editing.time!==t.time))delete notified[t.id];
   save(t);closeForm();toast(editing?'Tâche modifiée':'Tâche ajoutée',t.time?'Calendrier iPhone':null,()=>ics([t]));
 });
@@ -333,6 +367,7 @@ $('#qk').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 /* clics listes */
 document.addEventListener('click',e=>{
   const c=e.target.closest('[data-c]');if(c){const t=tasks.find(x=>x.id===c.dataset.c);if(t){save({...t,done:!t.done});if(!t.done&&navigator.vibrate)try{navigator.vibrate(15)}catch(_){}}return}
+  const fb=e.target.closest('[data-f]');if(fb){filt=fb.dataset.f;lsSet(LSF,filt);render();return}
   const rc=e.target.closest('[data-rc]');if(rc){const td=today();const c={...(checks[td]||{})};const id=rc.dataset.rc;if(c[id])delete c[id];else{c[id]=1;try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}}checks[td]=c;
     const keep=addD(td,-60);for(const d in checks)if(d<keep)delete checks[d];saveR();return}
   const re=e.target.closest('[data-re]');if(re){openR(routine.find(x=>x.id===re.dataset.re));return}
@@ -341,10 +376,10 @@ document.addEventListener('click',e=>{
   const tb=e.target.closest('.tab');if(tb){view=tb.dataset.v;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===tb));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+view));render();scrollTo(0,0)}
 });
 $('#add').onclick=()=>view==='rt'?openR(null):openForm(null,view==='cal'?sel:today());
-function openR(x){redit=x;$('#rftl').textContent=x?"Modifier l'habitude":'Nouvelle habitude';$('#r-t').value=x?.title||'';$('#r-h').value=x?.time||'';$('#rdel').hidden=!x;$('#ov3').classList.add('on');setTimeout(()=>{if(!x)$('#r-t').focus()},60)}
+function openR(x){redit=x;$('#rftl').textContent=x?"Modifier l'habitude":'Nouvelle habitude';$('#r-t').value=x?.title||'';$('#r-h').value=x?.time||'';pick($('#r-c'),x?(okc(x.c)?String(x.c):''):filt);$('#rdel').hidden=!x;$('#ov3').classList.add('on');setTimeout(()=>{if(!x)$('#r-t').focus()},60)}
 const closeR=()=>$('#ov3').classList.remove('on');
 $('#rfrm').addEventListener('submit',e=>{e.preventDefault();const title=$('#r-t').value.trim();if(!title)return;
-  const x={...(redit||{id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}),title,time:$('#r-h').value||''};
+  const x={...(redit||{id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}),title,time:$('#r-h').value||'',c:$('#r-c').dataset.v||''};
   const i=routine.findIndex(y=>y.id===x.id);if(i<0)routine.push(x);else routine[i]=x;saveR();closeR();toast(redit?'Habitude modifiée':'Habitude ajoutée')});
 $('#rcancel').onclick=closeR;
 $('#ov3').addEventListener('click',e=>{if(e.target.id==='ov3')closeR()});
@@ -413,17 +448,19 @@ function ics(list){
   save2(name,body,'text/calendar');
 }
 /* sauvegarde */
-$('#gear').onclick=()=>{$('#bstat').textContent=`${tasks.length} tâche${tasks.length>1?'s':''} enregistrée${tasks.length>1?'s':''} sur ce téléphone.`;$('#ov2').classList.add('on')};
+$('#gear').onclick=()=>{$('#bstat').textContent=`${tasks.length} tâche${tasks.length>1?'s':''} enregistrée${tasks.length>1?'s':''} sur ce téléphone.`;$('#cnames').innerHTML=COL.map((c,i)=>`<div class="cn"><i style="background:${c}"></i><input data-cn="${i}" maxlength="20" value="${esc(cats[i])}" aria-label="Nom de la couleur ${i+1}"></div>`).join('');$('#ov2').classList.add('on')};
+$('#cnames').addEventListener('input',e=>{const i=e.target.dataset.cn;if(i==null)return;cats[+i]=e.target.value.trim()||['Perso','Travail','Santé','Maison','Études','Loisirs'][+i];lsSet(LSK,cats);renderF()});
 $('#bclose').onclick=()=>$('#ov2').classList.remove('on');
 $('#ov2').addEventListener('click',e=>{if(e.target.id==='ov2')$('#ov2').classList.remove('on')});
-$('#bexp').onclick=()=>save2('mes-taches-'+today()+'.json',JSON.stringify({app:'mes-taches',v:2,tasks,routine,checks},null,1),'application/json');
+$('#bexp').onclick=()=>save2('mes-taches-'+today()+'.json',JSON.stringify({app:'mes-taches',v:3,tasks,routine,checks,cats},null,1),'application/json');
 $('#bweek').onclick=()=>{const td=today(),end=addD(td,7);ics(sortT(tasks.filter(t=>!t.done&&t.date>=td&&t.date<=end)))};
 $('#bimp').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());const L=Array.isArray(d)?d:d.tasks;if(!Array.isArray(L))throw 0;
-    const ok=L.filter(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)).map(t=>({id:t.id,title:t.title,date:t.date,time:/^\d{2}:\d{2}$/.test(t.time||'')?t.time:'',notes:String(t.notes||''),done:!!t.done,created:t.created||Date.now()}));
-    if(d&&Array.isArray(d.routine)){const rm=new Map(routine.map(x=>[x.id,x]));d.routine.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').forEach(x=>rm.set(x.id,{id:x.id,title:x.title,time:/^\d{2}:\d{2}$/.test(x.time||'')?x.time:''}));routine=[...rm.values()]}
+    const ok=L.filter(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)).map(t=>({id:t.id,title:t.title,date:t.date,time:/^\d{2}:\d{2}$/.test(t.time||'')?t.time:'',notes:String(t.notes||''),c:/^[0-5]$/.test(String(t.c??''))?String(t.c):'',done:!!t.done,created:t.created||Date.now()}));
+    if(d&&Array.isArray(d.routine)){const rm=new Map(routine.map(x=>[x.id,x]));d.routine.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').forEach(x=>rm.set(x.id,{id:x.id,title:x.title,time:/^\d{2}:\d{2}$/.test(x.time||'')?x.time:'',c:/^[0-5]$/.test(String(x.c??''))?String(x.c):''}));routine=[...rm.values()]}
     if(d&&d.checks&&typeof d.checks==='object')for(const k in d.checks)if(/^\d{4}-\d{2}-\d{2}$/.test(k))checks[k]={...d.checks[k],...(checks[k]||{})};
+    if(d&&Array.isArray(d.cats)&&d.cats.length===6)cats=d.cats.map((n,i)=>String(n||'').slice(0,20)||cats[i]);lsSet(LSK,cats);
     lsSet(LSR,routine);lsSet(LSC,checks);
     const m=new Map(tasks.map(t=>[t.id,t]));ok.forEach(t=>m.set(t.id,t));tasks=[...m.values()];lsSet(LS,tasks);render();
     $('#ov2').classList.remove('on');toast(ok.length+' tâche(s) importée(s)');
